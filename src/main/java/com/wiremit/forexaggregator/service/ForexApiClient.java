@@ -11,10 +11,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ForexApiClient {
@@ -40,6 +44,24 @@ public class ForexApiClient {
 
     @Value("${forex.api.timeout-ms:10000}")
     private long apiTimeoutMs;
+
+    @Value("${forex.supported-pairs}")
+    private List<String> supportedPairs;
+
+    private Set<String> uniqueCurrencies;
+
+    @PostConstruct
+    private void initUniqueCurrencies() {
+        uniqueCurrencies = new LinkedHashSet<>();
+        for (String pair : supportedPairs) {
+            String[] parts = pair.split("-");
+            if (parts.length == 2) {
+                uniqueCurrencies.add(parts[0].trim());
+                uniqueCurrencies.add(parts[1].trim());
+            }
+        }
+        logger.info("ForexApiClient initialized with currencies: {}", uniqueCurrencies);
+    }
 
     public ForexApiClient(WebClient.Builder webClientBuilder) {
         this.webClient = webClientBuilder
@@ -72,9 +94,10 @@ public class ForexApiClient {
             JsonNode ratesNode = jsonNode.get("rates");
 
             if (ratesNode != null) {
-                if (ratesNode.has("USD")) rates.put("USD", BigDecimal.valueOf(ratesNode.get("USD").asDouble()));
-                if (ratesNode.has("GBP")) rates.put("GBP", BigDecimal.valueOf(ratesNode.get("GBP").asDouble()));
-                if (ratesNode.has("ZAR")) rates.put("ZAR", BigDecimal.valueOf(ratesNode.get("ZAR").asDouble()));
+                for (String currency : uniqueCurrencies) {
+                    if (ratesNode.has(currency))
+                        rates.put(currency, BigDecimal.valueOf(ratesNode.get(currency).asDouble()));
+                }
             }
 
             logger.info("Successfully fetched rates from ExchangeRate API for base {}: {}", baseCurrency, rates);
@@ -105,7 +128,8 @@ public class ForexApiClient {
         }
 
         try {
-            String url = fixerApiUrl + "?access_key=" + fixerApiKey + "&symbols=USD,GBP,ZAR";
+            String symbols = String.join(",", uniqueCurrencies);
+            String url = fixerApiUrl + "?access_key=" + fixerApiKey + "&symbols=" + symbols;
 
             String response = webClient.get()
                     .uri(url)
@@ -126,9 +150,10 @@ public class ForexApiClient {
                 // Free tier always returns EUR as base; derive cross-rates for the requested base
                 Map<String, BigDecimal> eurRates = new HashMap<>();
                 eurRates.put("EUR", BigDecimal.ONE);
-                if (ratesNode.has("USD")) eurRates.put("USD", BigDecimal.valueOf(ratesNode.get("USD").asDouble()));
-                if (ratesNode.has("GBP")) eurRates.put("GBP", BigDecimal.valueOf(ratesNode.get("GBP").asDouble()));
-                if (ratesNode.has("ZAR")) eurRates.put("ZAR", BigDecimal.valueOf(ratesNode.get("ZAR").asDouble()));
+                for (String currency : uniqueCurrencies) {
+                    if (ratesNode.has(currency))
+                        eurRates.put(currency, BigDecimal.valueOf(ratesNode.get(currency).asDouble()));
+                }
 
                 rates = deriveCrossRates(eurRates, baseCurrency);
             }
@@ -162,7 +187,8 @@ public class ForexApiClient {
 
         try {
             // Always fetch USD-based quotes; derive cross-rates from these
-            String url = currencyLayerApiUrl + "?access_key=" + currencyLayerApiKey + "&currencies=USD,GBP,ZAR";
+            String currencies = String.join(",", uniqueCurrencies);
+            String url = currencyLayerApiUrl + "?access_key=" + currencyLayerApiKey + "&currencies=" + currencies;
 
             String response = webClient.get()
                     .uri(url)
@@ -183,8 +209,11 @@ public class ForexApiClient {
                 // Free tier returns USD as source; derive cross-rates for the requested base
                 Map<String, BigDecimal> usdRates = new HashMap<>();
                 usdRates.put("USD", BigDecimal.ONE);
-                if (quotesNode.has("USDGBP")) usdRates.put("GBP", BigDecimal.valueOf(quotesNode.get("USDGBP").asDouble()));
-                if (quotesNode.has("USDZAR")) usdRates.put("ZAR", BigDecimal.valueOf(quotesNode.get("USDZAR").asDouble()));
+                for (String currency : uniqueCurrencies) {
+                    String key = "USD" + currency;
+                    if (quotesNode.has(key))
+                        usdRates.put(currency, BigDecimal.valueOf(quotesNode.get(key).asDouble()));
+                }
 
                 rates = deriveCrossRates(usdRates, baseCurrency);
             }

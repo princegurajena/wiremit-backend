@@ -94,6 +94,14 @@ public class GlobalExceptionHandler {
                 .body(new MessageResponse("Error: " + ex.getMessage()));
     }
 
+    @ExceptionHandler(UnsupportedCurrencyPairException.class)
+    public ResponseEntity<MessageResponse> handleUnsupportedCurrencyPairException(
+            UnsupportedCurrencyPairException ex) {
+        logger.warn("Unsupported currency pair requested: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new MessageResponse("Error: " + ex.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
         logger.error("Unexpected error: {}", ex.getMessage(), ex);

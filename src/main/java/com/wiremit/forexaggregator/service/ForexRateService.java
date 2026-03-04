@@ -2,6 +2,7 @@ package com.wiremit.forexaggregator.service;
 
 import com.wiremit.forexaggregator.dto.ForexRateResponse;
 import com.wiremit.forexaggregator.entity.ForexRate;
+import com.wiremit.forexaggregator.exception.UnsupportedCurrencyPairException;
 import com.wiremit.forexaggregator.repository.ForexRateRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +33,7 @@ public class ForexRateService {
     @Value("${forex.markup:0.10}")
     private BigDecimal markup;
 
-    @Value("${forex.supported-pairs:USD-GBP,USD-ZAR,ZAR-GBP}")
+    @Value("${forex.supported-pairs}")
     private List<String> currencyPairs;
 
     @Scheduled(fixedRateString = "${forex.refresh.interval:3600000}")
@@ -123,6 +124,11 @@ public class ForexRateService {
     }
 
     public Optional<ForexRateResponse> getCurrentRate(String currencyPair) {
+        if (!currencyPairs.contains(currencyPair)) {
+            throw new UnsupportedCurrencyPairException(
+                "Currency pair '" + currencyPair + "' is not supported. " +
+                "Supported pairs: " + currencyPairs);
+        }
         return forexRateRepository.findLatestByCurrencyPair(currencyPair)
                 .map(this::convertToResponse);
     }
