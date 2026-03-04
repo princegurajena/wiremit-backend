@@ -38,6 +38,9 @@ public class ForexApiClient {
     @Value("${forex.api.currencylayer.key:}")
     private String currencyLayerApiKey;
 
+    @Value("${forex.api.timeout-ms:10000}")
+    private long apiTimeoutMs;
+
     public ForexApiClient(WebClient.Builder webClientBuilder) {
         this.webClient = webClientBuilder
                 .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(1024 * 1024))
@@ -49,7 +52,9 @@ public class ForexApiClient {
      * Fetches rates from ExchangeRate-API v4 (free, no key required).
      * Response format: {"rates": {"GBP": 0.79, "ZAR": 18.5, ...}}
      */
-    @Retryable(value = {Exception.class}, maxAttempts = 3, backoff = @Backoff(delay = 1000))
+    @Retryable(value = {Exception.class},
+           maxAttemptsExpression = "${forex.api.retry.max-attempts:3}",
+           backoff = @Backoff(delayExpression = "${forex.api.retry.backoff-ms:1000}"))
     public Map<String, BigDecimal> fetchRatesFromExchangeRateApi(String baseCurrency) {
         Map<String, BigDecimal> rates = new HashMap<>();
 
@@ -60,7 +65,7 @@ public class ForexApiClient {
                     .uri(url)
                     .retrieve()
                     .bodyToMono(String.class)
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofMillis(apiTimeoutMs))
                     .block();
 
             JsonNode jsonNode = objectMapper.readTree(response);
@@ -88,7 +93,9 @@ public class ForexApiClient {
      * Free tier is locked to EUR as base; cross-rates are derived for any requested base currency.
      * Response format: {"success": true, "base": "EUR", "rates": {"USD": 1.08, "GBP": 0.86, "ZAR": 19.5}}
      */
-    @Retryable(value = {Exception.class}, maxAttempts = 3, backoff = @Backoff(delay = 1000))
+    @Retryable(value = {Exception.class},
+           maxAttemptsExpression = "${forex.api.retry.max-attempts:3}",
+           backoff = @Backoff(delayExpression = "${forex.api.retry.backoff-ms:1000}"))
     public Map<String, BigDecimal> fetchRatesFromFixer(String baseCurrency) {
         Map<String, BigDecimal> rates = new HashMap<>();
 
@@ -104,7 +111,7 @@ public class ForexApiClient {
                     .uri(url)
                     .retrieve()
                     .bodyToMono(String.class)
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofMillis(apiTimeoutMs))
                     .block();
 
             JsonNode jsonNode = objectMapper.readTree(response);
@@ -142,7 +149,9 @@ public class ForexApiClient {
      * Free tier is locked to USD as source; cross-rates are derived for any requested base currency.
      * Response format: {"success": true, "source": "USD", "quotes": {"USDGBP": 0.79, "USDZAR": 18.5}}
      */
-    @Retryable(value = {Exception.class}, maxAttempts = 3, backoff = @Backoff(delay = 1000))
+    @Retryable(value = {Exception.class},
+           maxAttemptsExpression = "${forex.api.retry.max-attempts:3}",
+           backoff = @Backoff(delayExpression = "${forex.api.retry.backoff-ms:1000}"))
     public Map<String, BigDecimal> fetchRatesFromCurrencyLayer(String baseCurrency) {
         Map<String, BigDecimal> rates = new HashMap<>();
 
@@ -159,7 +168,7 @@ public class ForexApiClient {
                     .uri(url)
                     .retrieve()
                     .bodyToMono(String.class)
-                    .timeout(Duration.ofSeconds(10))
+                    .timeout(Duration.ofMillis(apiTimeoutMs))
                     .block();
 
             JsonNode jsonNode = objectMapper.readTree(response);

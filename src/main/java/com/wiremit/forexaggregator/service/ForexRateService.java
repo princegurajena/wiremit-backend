@@ -31,32 +31,28 @@ public class ForexRateService {
     
     @Value("${forex.markup:0.10}")
     private BigDecimal markup;
-    
-    private static final List<String> SUPPORTED_CURRENCIES = Arrays.asList("USD", "GBP", "ZAR");
-    private static final List<String> CURRENCY_PAIRS = Arrays.asList("USD-GBP", "USD-ZAR", "ZAR-GBP");
 
-    @Async
+    @Value("${forex.supported-pairs:USD-GBP,USD-ZAR,ZAR-GBP}")
+    private List<String> currencyPairs;
+
     @Scheduled(fixedRateString = "${forex.refresh.interval:3600000}")
-    public CompletableFuture<Void> refreshAllRates() {
+    public void refreshAllRates() {
         logger.info("Starting scheduled forex rate refresh...");
-        
+
         try {
             List<CompletableFuture<Void>> futures = new ArrayList<>();
-            
-            for (String pair : CURRENCY_PAIRS) {
+
+            for (String pair : currencyPairs) {
                 String[] currencies = pair.split("-");
                 futures.add(aggregateAndSaveRate(currencies[0], currencies[1]));
             }
-            
-            CompletableFuture<Void> allOf = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
-            allOf.join();
-            
-            logger.info("Completed scheduled forex rate refresh for {} pairs", CURRENCY_PAIRS.size());
+
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+
+            logger.info("Completed scheduled forex rate refresh for {} pairs", currencyPairs.size());
         } catch (Exception e) {
             logger.error("Error during scheduled rate refresh: {}", e.getMessage(), e);
         }
-        
-        return CompletableFuture.completedFuture(null);
     }
 
     @Async
@@ -116,7 +112,7 @@ public class ForexRateService {
     public List<ForexRateResponse> getCurrentRates() {
         List<ForexRateResponse> responses = new ArrayList<>();
         
-        for (String pair : CURRENCY_PAIRS) {
+        for (String pair : currencyPairs) {
             Optional<ForexRate> latestRate = forexRateRepository.findLatestByCurrencyPair(pair);
             if (latestRate.isPresent()) {
                 responses.add(convertToResponse(latestRate.get()));
@@ -147,7 +143,7 @@ public class ForexRateService {
     }
 
     public List<String> getSupportedCurrencyPairs() {
-        return new ArrayList<>(CURRENCY_PAIRS);
+        return new ArrayList<>(currencyPairs);
     }
 
     private ForexRateResponse convertToResponse(ForexRate forexRate) {
