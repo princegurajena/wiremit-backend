@@ -1,0 +1,492 @@
+{
+  "info": {
+    "name": "Forex Aggregator API",
+    "description": "Wiremit Forex Rate Aggregator — all endpoints with automated JWT token handling.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "jwtToken",
+      "value": "",
+      "type": "string",
+      "description": "Set automatically by the Login request"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign Up",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "signup"]
+            },
+            "description": "Register a new user. Returns success or error message."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 or 400', function () {",
+                  "    pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('Response has message field', function () {",
+                  "    pm.expect(pm.response.json()).to.have.property('message');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign Up (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"email\": \"admin@example.com\",\n  \"password\": \"admin123\",\n  \"role\": [\"admin\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "signup"]
+            },
+            "description": "Register a user with ADMIN role."
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Authenticate and receive a JWT token. The token is automatically saved to the {{jwtToken}} collection variable."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('Response contains token', function () {",
+                  "    pm.expect(json).to.have.property('token');",
+                  "});",
+                  "",
+                  "// Save token for subsequent requests",
+                  "if (json.token) {",
+                  "    pm.collectionVariables.set('jwtToken', json.token);",
+                  "    console.log('JWT token saved to {{jwtToken}}');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Login as admin to get a token with ADMIN role. Token is saved to {{jwtToken}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) {",
+                  "    pm.collectionVariables.set('jwtToken', json.token);",
+                  "    console.log('Admin JWT token saved to {{jwtToken}}');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rates",
+      "item": [
+        {
+          "name": "Get All Current Rates",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates"]
+            },
+            "description": "Returns the latest aggregated rate for all three currency pairs: USD-GBP, USD-ZAR, ZAR-GBP. Requires authentication."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response is an array', function () {",
+                  "    pm.expect(pm.response.json()).to.be.an('array');",
+                  "});",
+                  "pm.test('Each rate has required fields', function () {",
+                  "    const rates = pm.response.json();",
+                  "    rates.forEach(rate => {",
+                  "        pm.expect(rate).to.have.property('currencyPair');",
+                  "        pm.expect(rate).to.have.property('rate');",
+                  "        pm.expect(rate).to.have.property('markup');",
+                  "        pm.expect(rate).to.have.property('timestamp');",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Rate — USD-GBP",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates/USD-GBP",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates", "USD-GBP"]
+            },
+            "description": "Returns the latest rate for USD-GBP with markup applied."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 or 404', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Currency pair is USD-GBP', function () {",
+                  "        pm.expect(pm.response.json().currencyPair).to.eql('USD-GBP');",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Rate — USD-ZAR",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates/USD-ZAR",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates", "USD-ZAR"]
+            },
+            "description": "Returns the latest rate for USD-ZAR with markup applied."
+          }
+        },
+        {
+          "name": "Get Rate — ZAR-GBP",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates/ZAR-GBP",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates", "ZAR-GBP"]
+            },
+            "description": "Returns the latest rate for ZAR-GBP with markup applied."
+          }
+        },
+        {
+          "name": "Get Rate — Unknown Pair (expect 404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates/EUR-JPY",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates", "EUR-JPY"]
+            },
+            "description": "Demonstrates graceful 404 for unsupported pairs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Supported Pairs",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/supported-pairs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "supported-pairs"]
+            },
+            "description": "Returns the list of supported currency pairs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns exactly 3 pairs', function () {",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(3);",
+                  "});",
+                  "pm.test('Contains expected pairs', function () {",
+                  "    const pairs = pm.response.json();",
+                  "    pm.expect(pairs).to.include('USD-GBP');",
+                  "    pm.expect(pairs).to.include('USD-ZAR');",
+                  "    pm.expect(pairs).to.include('ZAR-GBP');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Rates (Admin only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates", "refresh"]
+            },
+            "description": "Triggers an immediate rate refresh from all external APIs. Requires ADMIN role — use the admin JWT token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 (admin) or 403 (non-admin)', function () {",
+                  "    pm.expect([200, 403]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Historical Rates",
+      "item": [
+        {
+          "name": "Get All Historical Rates (last 30 days)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/historical/rates",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "historical", "rates"]
+            },
+            "description": "Returns historical rates for all pairs within the last 30 days (default range)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response is an array', function () {",
+                  "    pm.expect(pm.response.json()).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Historical Rates — USD-GBP only",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/historical/rates?currencyPair=USD-GBP",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "historical", "rates"],
+              "query": [
+                { "key": "currencyPair", "value": "USD-GBP" }
+              ]
+            },
+            "description": "Filters historical rates by currency pair."
+          }
+        },
+        {
+          "name": "Get Historical Rates — Custom Date Range",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/historical/rates?currencyPair=USD-GBP&startDate=2026-01-01T00:00:00&endDate=2026-12-31T23:59:59",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "historical", "rates"],
+              "query": [
+                { "key": "currencyPair", "value": "USD-GBP" },
+                { "key": "startDate", "value": "2026-01-01T00:00:00" },
+                { "key": "endDate", "value": "2026-12-31T23:59:59" }
+              ]
+            },
+            "description": "Filters historical rates by currency pair and date range. Dates in ISO 8601 format (yyyy-MM-ddTHH:mm:ss)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Security",
+      "item": [
+        {
+          "name": "Access Rates Without Token (expect 401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates"]
+            },
+            "description": "Demonstrates that all rate endpoints require authentication."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Access Rates With Invalid Token (expect 401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer invalid.token.here" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rates",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rates"]
+            },
+            "description": "Demonstrates JWT validation — an invalid or expired token is rejected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
